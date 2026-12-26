@@ -1,0 +1,175 @@
+name: Shodmon Shop 2
+on: [push, workflow_dispatch]
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Create project
+        run: |
+          mkdir -p app/src/main/java/tj/shop app/src/main/assets
+          cat > settings.gradle <<'EOF'
+          pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
+          dependencyResolutionManagement { repositories { google(); mavenCentral() } }
+          include ':app'
+          EOF
+          cat > app/build.gradle <<'EOF'
+          plugins { id 'com.android.application' version '8.5.2' }
+          android {
+              namespace 'tj.shop'
+              compileSdk 34
+              defaultConfig {
+                  applicationId 'tj.shop'
+                  minSdk 26
+                  targetSdk 34
+              }
+          }
+          EOF
+          cat > app/src/main/AndroidManifest.xml <<'EOF'
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+              <application android:label="Shodmon Shop" android:theme="@android:style/Theme.DeviceDefault.Light">
+                  <activity android:name=".MainActivity" android:exported="true">
+                      <intent-filter>
+                          <action android:name="android.intent.action.MAIN"/>
+                          <category android:name="android.intent.category.LAUNCHER"/>
+                      </intent-filter>
+                  </activity>
+              </application>
+          </manifest>
+          EOF
+          cat > app/src/main/java/tj/shop/MainActivity.java <<'EOF'
+          package tj.shop;
+
+          import android.app.Activity;
+          import android.content.Intent;
+          import android.os.Bundle;
+          import android.webkit.WebResourceRequest;
+          import android.webkit.WebView;
+          import android.webkit.WebViewClient;
+          import android.widget.Toast;
+
+          public class MainActivity extends Activity {
+              @Override
+              protected void onCreate(Bundle state) {
+                  super.onCreate(state);
+                  WebView web = new WebView(this);
+                  web.getSettings().setJavaScriptEnabled(true);
+                  web.setWebViewClient(new WebViewClient() {
+                      @Override
+                      public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+                          if ("file".equals(request.getUrl().getScheme())) return false;
+                          try {
+                              startActivity(new Intent(Intent.ACTION_VIEW, request.getUrl()));
+                          } catch (Exception e) {
+                              Toast.makeText(MainActivity.this, "WhatsApp кушода нашуд", Toast.LENGTH_LONG).show();
+                          }
+                          return true;
+                      }
+                  });
+                  web.loadUrl("file:///android_asset/index.html");
+                  setContentView(web);
+              }
+          }
+          EOF
+          cat > app/src/main/assets/index.html <<'EOF'
+          <!DOCTYPE html>
+          <meta charset="utf-8">
+          <meta name="viewport" content="width=device-width, initial-scale=1">
+          <style>
+          body{font:17px sans-serif;margin:0 14px 30px}
+          h1{background:#17753f;color:#fff;margin:0 -14px;padding:18px 14px}
+          .item{display:flex;align-items:center;gap:8px;border-bottom:1px solid #ddd;padding:14px 0}
+          .item div{flex:1}
+          button,#send{background:#17753f;color:#fff;border:0;border-radius:8px;font-size:20px;padding:8px 14px}
+          input[type=text],input[type=tel]{width:100%;box-sizing:border-box;font-size:17px;padding:10px;margin:5px 0}
+          #send{display:block;text-align:center;text-decoration:none;margin-top:12px}
+          #search{margin-top:12px}
+          #cats button{font-size:16px;margin:4px 6px 4px 0}
+          #bar{position:sticky;bottom:0;display:block;background:#17753f;color:#fff;text-align:center;padding:14px;border-radius:10px;text-decoration:none}
+          #basket{white-space:pre-line}
+          </style>
+          <h1>Shodmon Shop</h1>
+          <input type="text" id="search" placeholder="Ҷустуҷӯи маҳсулот">
+          <div id="cats"></div>
+          <div id="list"></div>
+          <a id="bar" href="#way">Сабад</a>
+          <h3 id="way">Сабад</h3>
+          <div id="basket"></div>
+          <p><label><input type="radio" name="w" id="deliv" checked> Доставка</label>
+          <label><input type="radio" name="w" id="pickup"> Самовывоз</label></p>
+          <input type="text" id="name" placeholder="Номи шумо">
+          <input type="tel" id="phone" placeholder="Телефон">
+          <input type="text" id="addr" placeholder="Суроға">
+          <h3 id="total"></h3>
+          <a id="send" href="#">Фармоиш ба WhatsApp</a>
+          <p id="msg" style="color:red"></p>
+          <script>
+          // Маҳсулот: [ном, нархи 1 кг, категория]
+          const products = [["Шакар",10,"Бақолӣ"],["Қанди сафед",12,"Ширинӣ"],["Семечкаи килоҳакӣ SARDOR",55,"Семечка"]];
+          const $ = id => document.getElementById(id);
+          const count = products.map(() => 0);
+          products.forEach(([name, price], i) => {
+            const row = document.createElement("div");
+            row.className = "item";
+            row.innerHTML = `<div><b>${name}</b><br>${price} сомонӣ / кг</div><button>−</button><span>0</span><button>+</button>`;
+            const [minus, plus] = row.querySelectorAll("button");
+            const change = d => { count[i] = Math.max(0, count[i] + d); row.querySelector("span").textContent = count[i]; update(); };
+            minus.onclick = () => change(-1);
+            plus.onclick = () => change(1);
+            $("list").appendChild(row);
+          });
+          let cat = "Ҳама";
+          function filter() {
+            const q = $("search").value.toLowerCase();
+            products.forEach(([name, price, c], i) => {
+              const ok = (cat === "Ҳама" || c === cat) && name.toLowerCase().includes(q);
+              $("list").children[i].style.display = ok ? "" : "none";
+            });
+          }
+          ["Ҳама", ...products.map(p => p[2])].forEach(c => {
+            const b = document.createElement("button");
+            b.textContent = c;
+            b.onclick = () => { cat = c; filter(); };
+            $("cats").appendChild(b);
+          });
+          function update() {
+            let total = 0;
+            const lines = [];
+            products.forEach(([name, price], i) => {
+              if (count[i]) { total += count[i] * price; lines.push(`${name}: ${count[i]} кг = ${count[i] * price} сомонӣ`); }
+            });
+            $("total").textContent = "Ҷамъ: " + total + " сомонӣ";
+            $("basket").textContent = lines.join("\n") || "Сабад холӣ аст.";
+            $("bar").textContent = "Сабад: " + total + " сомонӣ";
+            $("addr").hidden = !$("deliv").checked;
+            const text = ["Фармоиш аз Shodmon Shop", ...lines, "Ҷамъ: " + total + " сомонӣ",
+              $("deliv").checked ? "Доставка: " + $("addr").value : "Самовывоз",
+              "Ном: " + $("name").value, "Тел: " + $("phone").value].join("\n");
+            $("send").href = "https://wa.me/992973572525?text=" + encodeURIComponent(text);
+            return lines.length;
+          }
+          document.querySelectorAll("input").forEach(e => e.oninput = e.onchange = update);
+          $("search").oninput = filter;
+          $("send").onclick = e => {
+            let error = "";
+            if (!update()) error = "Маҳсулот интихоб кунед.";
+            else if (!$("name").value.trim() || !$("phone").value.trim()) error = "Ном ва телефонро нависед.";
+            else if ($("deliv").checked && !$("addr").value.trim()) error = "Суроғаро нависед.";
+            $("msg").textContent = error;
+            if (error) e.preventDefault();
+          };
+          update();
+          </script>
+          EOF
+      - name: Build APK
+        run: gradle assembleDebug --no-daemon
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Shodmon-Shop2-apk
+          path: app/build/outputs/apk/debug/app-debug.apk
