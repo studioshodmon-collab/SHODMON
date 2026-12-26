@@ -1,0 +1,191 @@
+name: Shodmon APK
+on: [push, workflow_dispatch]
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Create project
+        run: |
+          mkdir -p app/src/main/java/tj/shodmon app/src/main/res/drawable
+          cat > settings.gradle <<'EOF'
+          pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
+          dependencyResolutionManagement { repositories { google(); mavenCentral() } }
+          include ':app'
+          EOF
+          cat > app/build.gradle <<'EOF'
+          plugins { id 'com.android.application' version '8.5.2' }
+          android {
+              namespace 'tj.shodmon'
+              compileSdk 34
+              defaultConfig {
+                  applicationId 'tj.shodmon'
+                  minSdk 26
+                  targetSdk 34
+                  versionCode 1
+                  versionName '1.0'
+              }
+          }
+          EOF
+          cat > app/src/main/res/drawable/icon.xml <<'EOF'
+          <vector xmlns:android="http://schemas.android.com/apk/res/android"
+              android:width="108dp" android:height="108dp"
+              android:viewportWidth="108" android:viewportHeight="108">
+              <path android:fillColor="#17753F" android:pathData="M0,0h108v108h-108z"/>
+              <path android:fillColor="#FFFFFF" android:pathData="M42,32a12,12 0 0,1 24,0v20a12,12 0 0,1 -24,0z"/>
+              <path android:strokeColor="#FFFFFF" android:strokeWidth="6" android:fillColor="#00000000" android:pathData="M32,52a22,22 0 0,0 44,0M54,74v14M40,88h28"/>
+          </vector>
+          EOF
+          cat > app/src/main/AndroidManifest.xml <<'EOF'
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+              <application android:label="Shodmon" android:icon="@drawable/icon"
+                  android:theme="@android:style/Theme.DeviceDefault">
+                  <activity android:name=".MainActivity" android:exported="true">
+                      <intent-filter>
+                          <action android:name="android.intent.action.MAIN"/>
+                          <category android:name="android.intent.category.LAUNCHER"/>
+                      </intent-filter>
+                  </activity>
+              </application>
+          </manifest>
+          EOF
+          cat > app/src/main/java/tj/shodmon/MainActivity.java <<'EOF'
+          package tj.shodmon;
+
+          import android.app.Activity;
+          import android.content.Intent;
+          import android.hardware.camera2.CameraCharacteristics;
+          import android.hardware.camera2.CameraManager;
+          import android.net.Uri;
+          import android.os.BatteryManager;
+          import android.os.Bundle;
+          import android.speech.RecognizerIntent;
+          import android.widget.Button;
+          import android.widget.EditText;
+          import android.widget.LinearLayout;
+          import android.widget.TextView;
+          import java.text.SimpleDateFormat;
+          import java.util.ArrayList;
+          import java.util.Date;
+          import java.util.Locale;
+
+          public class MainActivity extends Activity {
+              private TextView answer;
+              private String language = "tg-TJ";
+
+              @Override
+              protected void onCreate(Bundle state) {
+                  super.onCreate(state);
+                  LinearLayout box = new LinearLayout(this);
+                  box.setOrientation(LinearLayout.VERTICAL);
+                  box.setPadding(48, 48, 48, 48);
+                  answer = new TextView(this);
+                  answer.setTextSize(22);
+                  answer.setText("Салом! Ман Шодмон.\nФармонҳо: ютуб, гугл, ҷустуҷӯ ..., соат, чароғ, чароғ хомӯш, заряд");
+                  box.addView(answer);
+                  Button mic = button(box, "🎤 Гап занед");
+                  mic.setOnClickListener(v -> listen());
+                  Button lang = button(box, "Забон: тоҷикӣ");
+                  lang.setOnClickListener(v -> {
+                      boolean tajik = language.equals("tg-TJ");
+                      language = tajik ? "ru-RU" : "tg-TJ";
+                      lang.setText(tajik ? "Забон: русӣ" : "Забон: тоҷикӣ");
+                  });
+                  EditText input = new EditText(this);
+                  input.setHint("ё фармонро нависед");
+                  box.addView(input);
+                  Button run = button(box, "Иҷро");
+                  run.setOnClickListener(v -> handle(input.getText().toString()));
+                  setContentView(box);
+              }
+
+              private Button button(LinearLayout box, String text) {
+                  Button b = new Button(this);
+                  b.setText(text);
+                  box.addView(b);
+                  return b;
+              }
+
+              private void listen() {
+                  Intent intent = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+                  intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+                  intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, language);
+                  try {
+                      startActivityForResult(intent, 1);
+                  } catch (Exception e) {
+                      answer.setText("Шинохти овоз дар телефон ёфт нашуд.");
+                  }
+              }
+
+              @Override
+              protected void onActivityResult(int request, int result, Intent data) {
+                  if (request != 1 || result != RESULT_OK || data == null) return;
+                  ArrayList<String> words = data.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS);
+                  if (words != null && !words.isEmpty()) handle(words.get(0));
+              }
+
+              private static String norm(String s) {
+                  return s.toLowerCase(Locale.ROOT).replace('ӯ', 'у').replace('ҷ', 'ч').replace('ӣ', 'и')
+                          .replace('қ', 'к').replace('ғ', 'г').replace('ҳ', 'х').trim();
+              }
+
+              private static boolean has(String text, String... words) {
+                  for (String w : words) if (text.contains(norm(w))) return true;
+                  return false;
+              }
+
+              private void handle(String command) {
+                  String text = norm(command);
+                  String[] parts = command.trim().split("\\s+", 2);
+                  String reply = "Шумо: " + command + "\n";
+                  try {
+                      if (parts.length == 2 && (norm(parts[0]).equals(norm("ҷустуҷӯ")) || norm(parts[0]).equals("найди"))) {
+                          open("https://www.google.com/search?q=" + Uri.encode(parts[1]));
+                      } else if (has(text, "ютуб", "youtube")) {
+                          open("https://www.youtube.com");
+                      } else if (has(text, "гугл", "google")) {
+                          open("https://www.google.com");
+                      } else if (has(text, "соат", "вақт", "время")) {
+                          reply += new SimpleDateFormat("HH:mm, dd.MM.yyyy", Locale.ROOT).format(new Date());
+                      } else if (has(text, "чароғ", "фонарь")) {
+                          torch(!has(text, "хомӯш", "куш", "выключи"));
+                      } else if (has(text, "заряд", "батарея")) {
+                          BatteryManager battery = (BatteryManager) getSystemService(BATTERY_SERVICE);
+                          reply += "Заряд: " + battery.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY) + "%";
+                      } else {
+                          reply += "Нафаҳмидам.";
+                      }
+                  } catch (Exception e) {
+                      reply += "Хато: " + e.getMessage();
+                  }
+                  answer.setText(reply);
+              }
+
+              private void open(String url) {
+                  startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
+              }
+
+              private void torch(boolean on) throws Exception {
+                  CameraManager cameras = (CameraManager) getSystemService(CAMERA_SERVICE);
+                  for (String id : cameras.getCameraIdList()) {
+                      Boolean flash = cameras.getCameraCharacteristics(id).get(CameraCharacteristics.FLASH_INFO_AVAILABLE);
+                      if (flash != null && flash) {
+                          cameras.setTorchMode(id, on);
+                          return;
+                      }
+                  }
+              }
+          }
+          EOF
+      - name: Build APK
+        run: gradle assembleDebug --no-daemon
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Shodmon-apk
+          path: app/build/outputs/apk/debug/app-debug.apk
